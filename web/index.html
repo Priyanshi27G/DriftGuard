@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DriftGuard — Self-Healing MLOps Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Control Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">DG</div>
+        <div>
+          <div class="brand-title-row">
+            <h1>DriftGuard</h1>
+            <span id="header-drift-pill" class="pill pill-healthy">HEALTHY</span>
+          </div>
+          <p class="brand-subtitle">Self-Healing Real-Time MLOps Platform • Digital Payment Fraud</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <button id="btn-sim-normal" class="btn btn-secondary" type="button">Normal Traffic (+25)</button>
+        <button id="btn-sim-drift" class="btn btn-warning" type="button">Inject Drift (+40)</button>
+        <button id="btn-retrain" class="btn btn-primary" type="button">Trigger Retrain</button>
+        <label class="toggle-wrap" title="Automatically retrain and promote when drift exceeds threshold">
+          <input id="toggle-auto-heal" type="checkbox" />
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">Auto-Heal</span>
+        </label>
+        <button id="btn-reset-demo" class="btn btn-ghost" type="button">Reset Demo</button>
+        <div class="header-links">
+          <a href="/docs" target="_blank" rel="noopener">Swagger</a>
+          <a href="/metrics" target="_blank" rel="noopener">Metrics</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Key Platform Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Active Champion</span>
+        <div class="kpi-value-row">
+          <span id="kpi-version" class="kpi-value mono">v1</span>
+          <span id="kpi-algo" class="badge badge-info">RandomForest</span>
+        </div>
+        <span id="kpi-regime" class="kpi-sub">Regime: baseline</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Champion Quality</span>
+        <div class="kpi-value-row">
+          <span id="kpi-f1" class="kpi-value mono">0.000</span>
+          <span class="kpi-unit">F1</span>
+        </div>
+        <span id="kpi-auc" class="kpi-sub mono">ROC-AUC: 0.000</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Live Drift (PSI)</span>
+        <div class="kpi-value-row">
+          <span id="kpi-psi" class="kpi-value mono">0.000</span>
+          <span id="kpi-drift-badge" class="pill pill-healthy">HEALTHY</span>
+        </div>
+        <span id="kpi-ks" class="kpi-sub mono">Max KS: 0.000 (n=0)</span>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-label">Serving Telemetry</span>
+        <div class="kpi-value-row">
+          <span id="kpi-total-preds" class="kpi-value mono">0</span>
+          <span class="kpi-unit">txns</span>
+        </div>
+        <span id="kpi-latency" class="kpi-sub mono">Avg Latency: 0.00 ms</span>
+      </article>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="inference" role="tab" aria-selected="true">Live Inference &amp; Explainability</button>
+      <button class="tab" data-tab="drift" role="tab" aria-selected="false">Drift &amp; Telemetry Monitor</button>
+      <button class="tab" data-tab="pipeline" role="tab" aria-selected="false">Continuous Training Pipeline</button>
+      <button class="tab" data-tab="registry" role="tab" aria-selected="false">Model Registry &amp; Rollback</button>
+    </nav>
+
+    <!-- Tab 1: Live Inference & Explainability -->
+    <section id="tab-inference" class="tab-panel active">
+      <div class="split-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Transaction Risk Simulator</h2>
+            <div class="preset-group">
+              <button class="btn-chip" data-preset="safe" type="button">Safe UPI Coffee</button>
+              <button class="btn-chip" data-preset="night" type="button">Suspicious Night Transfer</button>
+              <button class="btn-chip" data-preset="velocity" type="button">Velocity Attack Burst</button>
+            </div>
+          </div>
+
+          <form id="predict-form" class="form-grid">
+            <div class="field">
+              <label for="inp-amount">Amount (INR) <span id="val-amount" class="mono accent">1250</span></label>
+              <input id="inp-amount" type="range" min="10" max="100000" step="50" value="1250" />
+            </div>
+
+            <div class="field">
+              <label for="inp-hour">Hour of Day (0-23) <span id="val-hour" class="mono accent">14</span></label>
+              <input id="inp-hour" type="range" min="0" max="23" step="1" value="14" />
+            </div>
+
+            <div class="field">
+              <label for="inp-distance">Distance from Home (km) <span id="val-distance" class="mono accent">4</span></label>
+              <input id="inp-distance" type="range" min="0" max="1500" step="1" value="4" />
+            </div>
+
+            <div class="field">
+              <label for="inp-velocity">1h Transaction Velocity <span id="val-velocity" class="mono accent">1</span></label>
+              <input id="inp-velocity" type="range" min="0" max="35" step="1" value="1" />
+            </div>
+
+            <div class="field">
+              <label for="inp-device">Device Trust Score <span id="val-device" class="mono accent">0.92</span></label>
+              <input id="inp-device" type="range" min="0" max="1" step="0.01" value="0.92" />
+            </div>
+
+            <div class="field">
+              <label for="inp-merchant">Merchant Risk Score <span id="val-merchant" class="mono accent">0.12</span></label>
+              <input id="inp-merchant" type="range" min="0" max="1" step="0.01" value="0.12" />
+            </div>
+
+            <div class="form-actions">
+              <button class="btn btn-primary btn-lg" type="submit">Score Transaction</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Real-Time Risk Verdict &amp; Feature Attribution</h2>
+            <span id="pred-meta" class="mono muted">Ready</span>
+          </div>
+
+          <div class="verdict-layout">
+            <div class="gauge-wrap">
+              <svg class="gauge-svg" viewBox="0 0 160 160" aria-label="Fraud Risk Gauge">
+                <circle class="gauge-track" cx="80" cy="80" r="64" />
+                <circle id="gauge-arc" class="gauge-fill" cx="80" cy="80" r="64" stroke-dasharray="402.12" stroke-dashoffset="402.12" />
+              </svg>
+              <div class="gauge-center">
+                <span id="gauge-percent" class="gauge-percent mono">0%</span>
+                <span id="verdict-badge" class="pill pill-healthy">SAFE</span>
+              </div>
+            </div>
+
+            <div class="contrib-list-wrap">
+              <h3>Top Feature Risk Drivers</h3>
+              <div id="contrib-list" class="contrib-list">
+                <p class="muted">Click "Score Transaction" to inspect live explainability.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Drift & Telemetry Monitor -->
+    <section id="tab-drift" class="tab-panel">
+      <div class="split-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Feature-Level PSI Drift Monitor</h2>
+            <span class="mono muted">Warn: 0.10 • Alert: 0.25</span>
+          </div>
+          <p id="drift-recommendation" class="callout">Awaiting traffic evaluation...</p>
+          <div id="psi-chart" class="psi-chart"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Feature</th>
+                  <th>PSI</th>
+                  <th>KS-Stat</th>
+                  <th>Baseline Mean</th>
+                  <th>Live Mean</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="drift-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Live Telemetry &amp; Recent Predictions</h2>
+            <span id="telemetry-summary-line" class="mono muted">SAFE: 0 • REVIEW: 0 • FRAUD: 0</span>
+          </div>
+          <div id="verdict-bars" class="verdict-bars"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Model</th>
+                  <th>Amount</th>
+                  <th>Vel/1h</th>
+                  <th>Prob</th>
+                  <th>Verdict</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="predictions-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Continuous Training Pipeline -->
+    <section id="tab-pipeline" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>5-Stage Continuous Training (CT) Pipeline</h2>
+          <span id="pipeline-latest-meta" class="mono muted">Latest run</span>
+        </div>
+        <div id="pipeline-stages" class="pipeline-flow"></div>
+        <p id="pipeline-gate-reason" class="callout"></p>
+      </div>
+
+      <div class="split-grid" style="margin-top: 1rem;">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Multi-Model Tournament Results</h2>
+            <span class="muted">Evaluated on stratified holdout</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Algorithm</th>
+                  <th>F1 Score</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>ROC-AUC</th>
+                  <th>Latency</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody id="candidates-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Pipeline Execution History</h2>
+            <span class="muted">Audit trail</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Run ID</th>
+                  <th>Trigger</th>
+                  <th>Regime</th>
+                  <th>Promoted</th>
+                  <th>Version</th>
+                </tr>
+              </thead>
+              <tbody id="pipeline-runs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Model Registry & Rollback -->
+    <section id="tab-registry" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Versioned Model Registry &amp; Instant Rollback</h2>
+          <span class="muted">Promote any historical version for zero-downtime hot-swap</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Stage</th>
+                <th>Algorithm</th>
+                <th>Regime</th>
+                <th>Dataset Hash</th>
+                <th>F1</th>
+                <th>ROC-AUC</th>
+                <th>Latency</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="models-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
