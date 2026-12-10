@@ -15,7 +15,7 @@ from driftguard.domain.models import DriftReport, DriftStatus, FeatureDriftMetri
 class StatisticalDriftDetector(IDriftDetector):
     """Pure-NumPy PSI + Kolmogorov-Smirnov drift monitor."""
 
-    def __init__(self, settings: Settings, n_bins: int = 10) -> None:
+    def __init__(self, settings: Settings, n_bins: int = 6) -> None:
         self._settings = settings
         self._n_bins = n_bins
 
@@ -37,7 +37,7 @@ class StatisticalDriftDetector(IDriftDetector):
             edges[-1] = np.inf
 
             counts, _ = np.histogram(values, bins=edges)
-            props = np.clip(counts / max(1, len(values)), 1e-6, None)
+            props = (counts + 0.5) / (len(values) + 0.5 * len(counts))
             props = props / np.sum(props)
 
             # Downsample sorted reference values for compact KS storage
@@ -72,7 +72,7 @@ class StatisticalDriftDetector(IDriftDetector):
     @staticmethod
     def _compute_psi(expected: np.ndarray, current_vals: np.ndarray, edges: np.ndarray) -> float:
         counts, _ = np.histogram(current_vals, bins=edges)
-        actual = np.clip(counts / max(1, len(current_vals)), 1e-6, None)
+        actual = (counts + 0.5) / (len(current_vals) + 0.5 * len(counts))
         actual = actual / np.sum(actual)
         expected_safe = np.clip(expected, 1e-6, None)
         expected_safe = expected_safe / np.sum(expected_safe)
