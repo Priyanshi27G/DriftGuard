@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+runtime/
+*.db
+*.joblib
+.git/
+.pytest_cache/
+tests/

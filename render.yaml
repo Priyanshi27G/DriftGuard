@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: driftguard-mlops
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DRIFTGUARD_STORAGE_DIR
+        value: /tmp/driftguard_runtime
+      - key: DRIFTGUARD_AUTO_HEAL
+        value: "false"
