@@ -49,59 +49,85 @@ class SyntheticPaymentGenerator:
         labels: list[int] = []
 
         if regime == "baseline":
-            # Legitimate: everyday low-to-moderate amounts, daytime, trusted devices, local
+            # Legitimate: mostly everyday daytime UPI/card spend, with ~14% legitimate travel/evening overlap
             for _ in range(n_legit):
+                is_edge_legit = rng.random() < 0.14
                 records.append(
                     self._clip_record(
-                        amount=rng.lognormal(mean=7.1, sigma=0.75),  # ~₹1,200 median
-                        hour=int(rng.choice([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])),
-                        distance_km=rng.exponential(scale=8.0),
-                        txn_velocity_1h=int(rng.integers(0, 3)),
-                        device_trust_score=rng.beta(a=8.0, b=1.6),
-                        merchant_risk_score=rng.beta(a=1.6, b=7.0),
+                        amount=rng.uniform(9000.0, 48000.0)
+                        if is_edge_legit
+                        else rng.lognormal(mean=7.1, sigma=0.78),
+                        hour=int(rng.choice([0, 1, 20, 21, 22, 23]))
+                        if is_edge_legit
+                        else int(rng.choice([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])),
+                        distance_km=rng.uniform(40.0, 380.0)
+                        if is_edge_legit
+                        else rng.exponential(scale=9.0),
+                        txn_velocity_1h=int(rng.integers(2, 7))
+                        if is_edge_legit
+                        else int(rng.integers(0, 3)),
+                        device_trust_score=rng.uniform(0.28, 0.72)
+                        if is_edge_legit
+                        else rng.beta(a=7.5, b=1.8),
+                        merchant_risk_score=rng.uniform(0.35, 0.74)
+                        if is_edge_legit
+                        else rng.beta(a=1.8, b=6.8),
                     )
                 )
                 labels.append(0)
 
-            # Baseline fraud: large night transfers, far distance, untrusted devices
+            # Baseline fraud: mostly large night transfers, with ~18% subtler fraud overlapping daytime/medium spend
             for _ in range(n_fraud):
+                is_subtle = rng.random() < 0.18
                 records.append(
                     self._clip_record(
-                        amount=rng.uniform(18000.0, 95000.0),
-                        hour=int(rng.choice([0, 1, 2, 3, 4, 22, 23])),
-                        distance_km=rng.uniform(120.0, 1600.0),
-                        txn_velocity_1h=int(rng.integers(3, 10)),
-                        device_trust_score=rng.beta(a=1.5, b=6.5),
-                        merchant_risk_score=rng.beta(a=5.0, b=2.0),
+                        amount=rng.uniform(2500.0, 22000.0)
+                        if is_subtle
+                        else rng.uniform(18000.0, 95000.0),
+                        hour=int(rng.integers(9, 22))
+                        if is_subtle
+                        else int(rng.choice([0, 1, 2, 3, 4, 22, 23])),
+                        distance_km=rng.uniform(10.0, 220.0)
+                        if is_subtle
+                        else rng.uniform(120.0, 1600.0),
+                        txn_velocity_1h=int(rng.integers(1, 6))
+                        if is_subtle
+                        else int(rng.integers(4, 11)),
+                        device_trust_score=rng.uniform(0.35, 0.80)
+                        if is_subtle
+                        else rng.beta(a=1.6, b=6.0),
+                        merchant_risk_score=rng.uniform(0.30, 0.72)
+                        if is_subtle
+                        else rng.beta(a=5.0, b=2.0),
                     )
                 )
                 labels.append(1)
         else:
-            # Drifted legitimate: festive shopping surge (higher amounts, slightly higher velocity, still trusted)
+            # Drifted legitimate: festive shopping surge (higher amounts, late-evening flash sales, still trusted devices)
             for _ in range(n_legit):
                 records.append(
                     self._clip_record(
-                        amount=rng.uniform(4500.0, 28000.0),
-                        hour=int(rng.integers(10, 22)),
-                        distance_km=rng.exponential(scale=18.0),
-                        txn_velocity_1h=int(rng.integers(1, 5)),
+                        amount=rng.uniform(6000.0, 42000.0),
+                        hour=int(rng.integers(8, 24)),
+                        distance_km=rng.exponential(scale=30.0),
+                        txn_velocity_1h=int(rng.integers(1, 6)),
                         device_trust_score=rng.beta(a=7.0, b=2.0),
-                        merchant_risk_score=rng.beta(a=2.0, b=6.5),
+                        merchant_risk_score=rng.beta(a=2.0, b=6.0),
                     )
                 )
                 labels.append(0)
 
-            # Drifted fraud: daytime micro-structuring velocity attacks on high-risk merchants
-            # Note: baseline models over-rely on huge amounts + night hours and miss these!
+            # Drifted fraud: daytime micro-structuring velocity attacks using cloned/trusted-looking devices
+            # Stale baseline models over-rely on large amount + night + low device trust and suffer sharp F1 drop.
             for _ in range(n_fraud):
                 records.append(
                     self._clip_record(
-                        amount=rng.uniform(2500.0, 11000.0),
-                        hour=int(rng.integers(11, 18)),
-                        distance_km=rng.uniform(20.0, 140.0),
-                        txn_velocity_1h=int(rng.integers(12, 34)),
-                        device_trust_score=rng.uniform(0.35, 0.72),
-                        merchant_risk_score=rng.uniform(0.72, 0.99),
+                        amount=rng.uniform(2000.0, 9500.0),
+                        hour=int(rng.integers(10, 19)),
+                        distance_km=rng.uniform(5.0, 45.0),
+                        txn_velocity_1h=int(rng.integers(10, 31)),
+                        device_trust_score=rng.uniform(0.55, 0.88),
+                        merchant_risk_score=rng.uniform(0.68, 0.98),
                     )
                 )
                 labels.append(1)

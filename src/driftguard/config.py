@@ -36,12 +36,13 @@ class Settings:
     )
     psi_warning_threshold: float = 0.10
     psi_alert_threshold: float = 0.25
-    ks_alert_threshold: float = 0.20
+    ks_alert_threshold: float = 0.24
     min_f1_score: float = 0.72
     min_roc_auc: float = 0.80
     min_improvement_margin: float = 0.005
     auto_heal_enabled: bool = False
     drift_window_size: int = 80
+    min_drift_samples: int = 15
     baseline_samples: int = 1200
     drifted_samples: int = 900
 

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import math
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from driftguard.api.routes import build_router
@@ -21,6 +24,18 @@ def _resolve_web_dir() -> Path:
     if repo_root_web.exists():
         return repo_root_web
     return Path("web")
+
+
+def _sanitize_json_value(val: Any) -> Any:
+    if isinstance(val, float) and not math.isfinite(val):
+        return str(val)
+    if isinstance(val, list):
+        return [_sanitize_json_value(item) for item in val]
+    if isinstance(val, tuple):
+        return [_sanitize_json_value(item) for item in val]
+    if isinstance(val, dict):
+        return {k: _sanitize_json_value(v) for k, v in val.items()}
+    return val
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,6 +55,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        safe_errors = _sanitize_json_value(list(exc.errors()))
+        return JSONResponse(
+            status_code=422,
+            content={"detail": jsonable_encoder(safe_errors)},
+        )
+
     application.include_router(build_router())
 
     web_dir = _resolve_web_dir()

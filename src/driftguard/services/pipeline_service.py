@@ -65,16 +65,17 @@ class PipelineService:
 
     def _build_training_dataset(
         self, regime: str, seed: int
-    ) -> tuple[list[dict[str, Any]], np.ndarray]:
+    ) -> tuple[list[dict[str, Any]], np.ndarray, list[dict[str, Any]]]:
         if regime == "baseline":
-            return self._generator.generate_dataset(
+            recs, y = self._generator.generate_dataset(
                 regime="baseline",
                 n_samples=self._settings.baseline_samples,
                 seed=seed,
             )
+            return recs, y, recs
 
-        # Replay blend (35% baseline + 65% drifted) prevents catastrophic forgetting
-        base_n = int(self._settings.drifted_samples * 0.35)
+        # Replay blend (42% baseline + 58% drifted) prevents catastrophic forgetting
+        base_n = int(self._settings.drifted_samples * 0.42)
         drift_n = self._settings.drifted_samples - base_n
         base_recs, base_y = self._generator.generate_dataset(
             regime="baseline", n_samples=base_n, seed=seed
@@ -84,7 +85,7 @@ class PipelineService:
         )
         combined_recs = base_recs + drift_recs
         combined_y = np.concatenate([base_y, drift_y])
-        return combined_recs, combined_y
+        return combined_recs, combined_y, drift_recs
 
     @staticmethod
     def _hash_dataset(records: list[dict[str, Any]], labels: np.ndarray) -> str:
@@ -122,7 +123,9 @@ class PipelineService:
 
             # Stage 1: Data Generation & Validation
             t0 = time.perf_counter()
-            records, labels = self._build_training_dataset(regime=regime, seed=seed)
+            records, labels, prod_regime_recs = self._build_training_dataset(
+                regime=regime, seed=seed
+            )
             validation = self._validator.validate(records, labels)
             stages.append(
                 PipelineStageResult(
@@ -160,7 +163,21 @@ class PipelineService:
             X_val, y_val = X_all[val_idx], labels[val_idx]
             train_records = [records[i] for i in train_idx]
 
-            reference_stats = self._drift_detector.compute_reference(train_records)
+            if regime == "drifted":
+                # Evaluate Champion vs Challenger on the target drifted production distribution
+                eval_recs, eval_y = self._generator.generate_dataset(
+                    regime="drifted",
+                    n_samples=max(240, int(self._settings.drifted_samples * 0.35)),
+                    seed=seed + 97,
+                )
+                X_eval = self._feature_engineer.transform_records(eval_recs)
+                y_eval = eval_y
+                ref_source_records = prod_regime_recs
+            else:
+                X_eval, y_eval = X_val, y_val
+                ref_source_records = train_records
+
+            reference_stats = self._drift_detector.compute_reference(ref_source_records)
             reference_stats["engineered"] = self._compute_engineered_stats(X_train)
             dataset_hash = self._hash_dataset(records, labels)
             stages.append(
@@ -168,7 +185,7 @@ class PipelineService:
                     name="Feature Engineering",
                     status="PASSED",
                     duration_ms=round((time.perf_counter() - t1) * 1000.0, 2),
-                    summary=f"Engineered {X_all.shape[1]} features ({len(train_idx)} train / {len(val_idx)} val)",
+                    summary=f"Engineered {X_all.shape[1]} features ({len(train_idx)} train / {len(y_eval)} eval)",
                 )
             )
 
@@ -177,7 +194,7 @@ class PipelineService:
             trained_candidates: list[tuple[str, Any, ModelMetrics]] = []
             for trainer in self._trainer_factory.all_trainers():
                 model_obj = trainer.train(X_train, y_train)
-                metrics = self._evaluator.evaluate(trainer, model_obj, X_val, y_val)
+                metrics = self._evaluator.evaluate(trainer, model_obj, X_eval, y_eval)
                 trained_candidates.append((trainer.algorithm_name, model_obj, metrics))
 
             best_idx = max(
@@ -211,7 +228,7 @@ class PipelineService:
                     previous_champion_record.algorithm
                 )
                 champion_val_metrics = self._evaluator.evaluate(
-                    champ_trainer, champ_model, X_val, y_val
+                    champ_trainer, champ_model, X_eval, y_eval
                 )
 
             approved, gate_reason = self._promotion_gate.decide(

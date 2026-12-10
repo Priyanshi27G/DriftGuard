@@ -7,12 +7,12 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from driftguard.container import ServiceContainer
 from driftguard.domain.models import (
     DriftReport,
-    ModelRecord,
+    ModelPublicRecord,
     PipelineRunReport,
     PredictionResult,
     TransactionInput,
@@ -35,6 +35,14 @@ class AutoHealRequest(BaseModel):
 class RetrainRequest(BaseModel):
     regime: Literal["baseline", "drifted"] = "drifted"
     trigger: str = Field(default="manual", min_length=1, max_length=40)
+
+    @field_validator("trigger")
+    @classmethod
+    def validate_trigger(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("trigger must not be blank")
+        return cleaned
 
 
 def _container(request: Request) -> ServiceContainer:
@@ -69,7 +77,7 @@ def build_router() -> APIRouter:
         models = c.registry.list_models()
         runs = c.store.list_pipeline_runs(limit=10)
         return {
-            "champion": champion,
+            "champion": ModelPublicRecord.from_record(champion) if champion else None,
             "telemetry": telemetry,
             "drift": drift,
             "model_count": len(models),
@@ -79,9 +87,13 @@ def build_router() -> APIRouter:
         }
 
     @router.post("/api/v1/predict", response_model=PredictionResult)
-    def predict(txn: TransactionInput, request: Request) -> PredictionResult:
+    def predict(
+        txn: TransactionInput,
+        request: Request,
+        record_telemetry: bool = Query(default=True),
+    ) -> PredictionResult:
         c = _container(request)
-        return c.inference_service.predict(txn)
+        return c.inference_service.predict(txn, record_telemetry=record_telemetry)
 
     @router.post("/api/v1/predict/batch", response_model=list[PredictionResult])
     def predict_batch(
@@ -139,20 +151,22 @@ def build_router() -> APIRouter:
         c = _container(request)
         return c.store.list_pipeline_runs(limit=limit)
 
-    @router.get("/api/v1/models", response_model=list[ModelRecord])
-    def list_models(request: Request) -> list[ModelRecord]:
+    @router.get("/api/v1/models", response_model=list[ModelPublicRecord])
+    def list_models(request: Request) -> list[ModelPublicRecord]:
         c = _container(request)
-        return c.registry.list_models()
+        return [ModelPublicRecord.from_record(m) for m in c.registry.list_models()]
 
-    @router.post("/api/v1/models/{version}/promote", response_model=ModelRecord)
-    def promote_model(version: str, request: Request) -> ModelRecord:
+    @router.post("/api/v1/models/{version}/promote", response_model=ModelPublicRecord)
+    def promote_model(version: str, request: Request) -> ModelPublicRecord:
         c = _container(request)
         try:
             promoted = c.registry.promote_model(version)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         c.inference_service.reload_champion()
-        return promoted
+        return ModelPublicRecord.from_record(promoted)
 
     @router.get("/metrics", response_class=PlainTextResponse)
     def prometheus_metrics(request: Request) -> str:

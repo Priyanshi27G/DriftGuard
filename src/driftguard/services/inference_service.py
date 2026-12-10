@@ -119,8 +119,10 @@ class InferenceService:
             timestamp=timestamp,
         )
 
-    def predict(self, txn: TransactionInput) -> PredictionResult:
-        return self._score_single(txn, log_event=True)
+    def predict(
+        self, txn: TransactionInput, record_telemetry: bool = True
+    ) -> PredictionResult:
+        return self._score_single(txn, log_event=record_telemetry)
 
     def predict_batch(self, txns: list[TransactionInput]) -> list[PredictionResult]:
         return [self._score_single(txn, log_event=True) for txn in txns]

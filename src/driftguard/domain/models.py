@@ -29,12 +29,20 @@ class RiskVerdict(str, Enum):
 class TransactionInput(BaseModel):
     """Validated payment transaction feature payload."""
 
-    amount: float = Field(..., ge=1.0, le=500000.0, description="Transaction amount in INR")
+    amount: float = Field(
+        ..., ge=1.0, le=500000.0, allow_inf_nan=False, description="Transaction amount in INR"
+    )
     hour: int = Field(..., ge=0, le=23, description="Hour of day (0-23)")
-    distance_km: float = Field(..., ge=0.0, le=5000.0, description="Distance from home city (km)")
+    distance_km: float = Field(
+        ..., ge=0.0, le=5000.0, allow_inf_nan=False, description="Distance from home city (km)"
+    )
     txn_velocity_1h: int = Field(..., ge=0, le=50, description="Transactions in last 1 hour")
-    device_trust_score: float = Field(..., ge=0.0, le=1.0, description="Device trust score (0-1)")
-    merchant_risk_score: float = Field(..., ge=0.0, le=1.0, description="Merchant risk score (0-1)")
+    device_trust_score: float = Field(
+        ..., ge=0.0, le=1.0, allow_inf_nan=False, description="Device trust score (0-1)"
+    )
+    merchant_risk_score: float = Field(
+        ..., ge=0.0, le=1.0, allow_inf_nan=False, description="Merchant risk score (0-1)"
+    )
 
 
 class FeatureContribution(BaseModel):
@@ -107,6 +115,30 @@ class ModelRecord(BaseModel):
     artifact_path: str
     reference_stats: dict[str, Any]
     created_at: str
+
+
+class ModelPublicRecord(BaseModel):
+    """Slim public model view omitting internal artifact paths and reference arrays."""
+
+    version: str
+    algorithm: str
+    stage: ModelStage
+    metrics: ModelMetrics
+    dataset_hash: str
+    regime: str
+    created_at: str
+
+    @classmethod
+    def from_record(cls, record: ModelRecord) -> "ModelPublicRecord":
+        return cls(
+            version=record.version,
+            algorithm=record.algorithm,
+            stage=record.stage,
+            metrics=record.metrics,
+            dataset_hash=record.dataset_hash,
+            regime=record.regime,
+            created_at=record.created_at,
+        )
 
 
 class CandidateResult(BaseModel):

@@ -55,12 +55,15 @@ class SQLiteDatabase:
         self._db_path = db_path
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as conn:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
             conn.executescript(SCHEMA_SQL)
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self._db_path), timeout=15.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=15000;")
         try:
             yield conn
             conn.commit()

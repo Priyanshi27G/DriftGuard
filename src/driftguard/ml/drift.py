@@ -15,7 +15,7 @@ from driftguard.domain.models import DriftReport, DriftStatus, FeatureDriftMetri
 class StatisticalDriftDetector(IDriftDetector):
     """Pure-NumPy PSI + Kolmogorov-Smirnov drift monitor."""
 
-    def __init__(self, settings: Settings, n_bins: int = 6) -> None:
+    def __init__(self, settings: Settings, n_bins: int = 5) -> None:
         self._settings = settings
         self._n_bins = n_bins
 
@@ -53,7 +53,7 @@ class StatisticalDriftDetector(IDriftDetector):
                 ],
                 "expected_props": [float(p) for p in props],
                 "mean": float(np.mean(values)),
-                "std": float(np.std(values)),
+                "std": float(max(np.std(values), 1e-6)),
                 "ref_sample": [float(v) for v in sorted_vals],
             }
 
@@ -70,13 +70,25 @@ class StatisticalDriftDetector(IDriftDetector):
         return np.asarray(decoded, dtype=np.float64)
 
     @staticmethod
-    def _compute_psi(expected: np.ndarray, current_vals: np.ndarray, edges: np.ndarray) -> float:
+    def _compute_psi(
+        expected: np.ndarray,
+        current_vals: np.ndarray,
+        edges: np.ndarray,
+        prior_strength: float = 15.0,
+    ) -> float:
+        if len(current_vals) == 0:
+            return 0.0
         counts, _ = np.histogram(current_vals, bins=edges)
-        actual = (counts + 0.5) / (len(current_vals) + 0.5 * len(counts))
-        actual = actual / np.sum(actual)
         expected_safe = np.clip(expected, 1e-6, None)
         expected_safe = expected_safe / np.sum(expected_safe)
+        # Bayesian Dirichlet smoothing suppresses finite-sample variance on small windows
+        actual = (counts + prior_strength * expected_safe) / (
+            len(current_vals) + prior_strength
+        )
+        actual = actual / np.sum(actual)
         psi = np.sum((actual - expected_safe) * np.log(actual / expected_safe))
+        if not np.isfinite(psi):
+            return 0.0
         return float(max(0.0, psi))
 
     @staticmethod
@@ -134,6 +146,38 @@ class StatisticalDriftDetector(IDriftDetector):
                 evaluated_at=now,
             )
 
+        if len(current_records) < self._settings.min_drift_samples:
+            warmup_metrics = []
+            for feat in self._settings.raw_features:
+                cur_vals = np.asarray(
+                    [float(r[feat]) for r in current_records], dtype=np.float64
+                )
+                warmup_metrics.append(
+                    FeatureDriftMetric(
+                        feature=feat,
+                        psi=0.0,
+                        ks_statistic=0.0,
+                        baseline_mean=round(
+                            float(raw_ref.get(feat, {}).get("mean", 0.0)), 3
+                        ),
+                        current_mean=round(float(np.mean(cur_vals)), 3),
+                        status=DriftStatus.HEALTHY,
+                    )
+                )
+            return DriftReport(
+                overall_psi=0.0,
+                max_ks=0.0,
+                status=DriftStatus.HEALTHY,
+                sample_count=len(current_records),
+                model_version=model_version,
+                features=warmup_metrics,
+                recommendation=(
+                    f"Collecting live traffic window ({len(current_records)}/"
+                    f"{self._settings.min_drift_samples} samples) before evaluating statistical drift."
+                ),
+                evaluated_at=now,
+            )
+
         feature_metrics: list[FeatureDriftMetric] = []
         for feat in self._settings.raw_features:
             profile = raw_ref[feat]
@@ -168,7 +212,12 @@ class StatisticalDriftDetector(IDriftDetector):
                 f"Severe distribution shift detected on {', '.join(drifted_features or ['features'])}. "
                 "Trigger Continuous Training pipeline to adapt Champion model."
             )
-        elif overall_psi >= self._settings.psi_warning_threshold or len(warning_features) >= 2 or len(drifted_features) == 1:
+        elif (
+            overall_psi >= self._settings.psi_warning_threshold
+            or max_ks >= self._settings.ks_alert_threshold
+            or len(warning_features) >= 3
+            or len(drifted_features) == 1
+        ):
             overall_status = DriftStatus.WARNING
             recommendation = (
                 f"Moderate drift observed on {', '.join(drifted_features + warning_features)}. "

@@ -3,7 +3,7 @@
 const PRESETS = {
   safe: { amount: 650, hour: 14, distance_km: 3, txn_velocity_1h: 1, device_trust_score: 0.94, merchant_risk_score: 0.10 },
   night: { amount: 68000, hour: 2, distance_km: 920, txn_velocity_1h: 5, device_trust_score: 0.18, merchant_risk_score: 0.79 },
-  velocity: { amount: 6400, hour: 15, distance_km: 55, txn_velocity_1h: 24, device_trust_score: 0.48, merchant_risk_score: 0.91 },
+  velocity: { amount: 5200, hour: 14, distance_km: 18, txn_velocity_1h: 22, device_trust_score: 0.72, merchant_risk_score: 0.92 },
 };
 
 const SLIDERS = [
@@ -14,6 +14,27 @@ const SLIDERS = [
   ["inp-device", "val-device", (v) => Number(v).toFixed(2)],
   ["inp-merchant", "val-merchant", (v) => Number(v).toFixed(2)],
 ];
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function withButtonBusy(buttonEl, asyncFn) {
+  if (!buttonEl || buttonEl.disabled) return;
+  buttonEl.disabled = true;
+  try {
+    await asyncFn();
+  } catch (err) {
+    showToast(`Action failed: ${err.message}`, "error");
+  } finally {
+    buttonEl.disabled = false;
+  }
+}
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -105,8 +126,8 @@ function renderPrediction(result) {
       return `
         <div class="contrib-item">
           <div class="contrib-top">
-            <span><strong>${c.feature}</strong> <span class="muted">(${c.value})</span></span>
-            <span class="mono" style="color:${color}">${sign}${c.impact.toFixed(3)}</span>
+            <span><strong>${escapeHtml(c.feature)}</strong> <span class="muted">(${Number(c.value).toFixed(3)})</span></span>
+            <span class="mono" style="color:${color}">${sign}${Number(c.impact).toFixed(3)}</span>
           </div>
           <div class="contrib-bar-bg">
             <div class="contrib-bar-fill" style="width:${width}%; background:${color}"></div>
@@ -159,13 +180,13 @@ function renderDrift(drift) {
           : "var(--emerald)";
       return `
         <div class="psi-row">
-          <span class="mono">${f.feature}</span>
+          <span class="mono">${escapeHtml(f.feature)}</span>
           <div class="psi-bar-area">
             <div class="psi-threshold warn" title="Warning 0.10"></div>
             <div class="psi-threshold alert" title="Alert 0.25"></div>
             <div class="psi-bar-fill" style="width:${pct}%; background:${color}"></div>
           </div>
-          <span class="mono" style="text-align:right">${f.psi.toFixed(3)}</span>
+          <span class="mono" style="text-align:right">${Number(f.psi).toFixed(3)}</span>
         </div>
       `;
     })
@@ -175,12 +196,12 @@ function renderDrift(drift) {
     .map(
       (f) => `
       <tr>
-        <td class="mono">${f.feature}</td>
-        <td class="mono">${f.psi.toFixed(4)}</td>
-        <td class="mono">${f.ks_statistic.toFixed(4)}</td>
-        <td class="mono">${f.baseline_mean.toFixed(2)}</td>
-        <td class="mono">${f.current_mean.toFixed(2)}</td>
-        <td><span class="${pillClassForDrift(f.status)}">${f.status}</span></td>
+        <td class="mono">${escapeHtml(f.feature)}</td>
+        <td class="mono">${Number(f.psi).toFixed(4)}</td>
+        <td class="mono">${Number(f.ks_statistic).toFixed(4)}</td>
+        <td class="mono">${Number(f.baseline_mean).toFixed(2)}</td>
+        <td class="mono">${Number(f.current_mean).toFixed(2)}</td>
+        <td><span class="${pillClassForDrift(f.status)}">${escapeHtml(f.status)}</span></td>
       </tr>
     `
     )
@@ -208,12 +229,12 @@ function renderPredictionsTable(rows) {
     .map(
       (r) => `
       <tr>
-        <td class="mono">${r.prediction_id}</td>
-        <td class="mono">${r.model_version}</td>
+        <td class="mono">${escapeHtml(r.prediction_id)}</td>
+        <td class="mono">${escapeHtml(r.model_version)}</td>
         <td class="mono">₹${Number(r.features.amount).toFixed(0)}</td>
-        <td class="mono">${r.features.txn_velocity_1h}</td>
-        <td class="mono">${(r.fraud_probability * 100).toFixed(1)}%</td>
-        <td><span class="${pillClassForVerdict(r.verdict)}">${r.verdict}</span></td>
+        <td class="mono">${Number(r.features.txn_velocity_1h)}</td>
+        <td class="mono">${(Number(r.fraud_probability) * 100).toFixed(1)}%</td>
+        <td><span class="${pillClassForVerdict(r.verdict)}">${escapeHtml(r.verdict)}</span></td>
         <td class="mono">${Number(r.latency_ms).toFixed(2)} ms</td>
       </tr>
     `
@@ -239,11 +260,11 @@ function renderPipelineRuns(runs) {
       return `
         <div class="stage-card">
           <div class="stage-top">
-            <span class="stage-title">${s.name}</span>
-            <span class="${cls}">${s.status}</span>
+            <span class="stage-title">${escapeHtml(s.name)}</span>
+            <span class="${cls}">${escapeHtml(s.status)}</span>
           </div>
-          <span class="mono muted">${s.duration_ms.toFixed(1)} ms</span>
-          <p class="stage-summary">${s.summary}</p>
+          <span class="mono muted">${Number(s.duration_ms).toFixed(1)} ms</span>
+          <p class="stage-summary">${escapeHtml(s.summary)}</p>
         </div>
       `;
     })
@@ -253,12 +274,12 @@ function renderPipelineRuns(runs) {
     .map(
       (c) => `
       <tr>
-        <td><strong>${c.algorithm}</strong></td>
-        <td class="mono">${c.metrics.f1.toFixed(4)}</td>
-        <td class="mono">${c.metrics.precision.toFixed(4)}</td>
-        <td class="mono">${c.metrics.recall.toFixed(4)}</td>
-        <td class="mono">${c.metrics.roc_auc.toFixed(4)}</td>
-        <td class="mono">${c.metrics.avg_latency_ms.toFixed(3)} ms</td>
+        <td><strong>${escapeHtml(c.algorithm)}</strong></td>
+        <td class="mono">${Number(c.metrics.f1).toFixed(4)}</td>
+        <td class="mono">${Number(c.metrics.precision).toFixed(4)}</td>
+        <td class="mono">${Number(c.metrics.recall).toFixed(4)}</td>
+        <td class="mono">${Number(c.metrics.roc_auc).toFixed(4)}</td>
+        <td class="mono">${Number(c.metrics.avg_latency_ms).toFixed(3)} ms</td>
         <td>${c.selected ? '<span class="pill pill-healthy">Winner</span>' : '<span class="muted">Challenger</span>'}</td>
       </tr>
     `
@@ -269,11 +290,11 @@ function renderPipelineRuns(runs) {
     .map(
       (r) => `
       <tr>
-        <td class="mono">${r.run_id}</td>
-        <td>${r.trigger}</td>
-        <td>${r.regime}</td>
+        <td class="mono">${escapeHtml(r.run_id)}</td>
+        <td>${escapeHtml(r.trigger)}</td>
+        <td>${escapeHtml(r.regime)}</td>
         <td>${r.promoted ? '<span class="pill pill-healthy">YES</span>' : '<span class="pill pill-warning">NO</span>'}</td>
-        <td class="mono">${r.new_version || r.previous_champion || "-"}</td>
+        <td class="mono">${escapeHtml(r.new_version || r.previous_champion || "-")}</td>
       </tr>
     `
     )
@@ -284,22 +305,23 @@ function renderModels(models) {
   document.getElementById("models-table-body").innerHTML = models
     .map((m) => {
       const isChamp = m.stage === "CHAMPION";
+      const ver = escapeHtml(m.version);
       const stageBadge = isChamp
         ? '<span class="pill pill-healthy">CHAMPION</span>'
         : '<span class="badge badge-info">ARCHIVED</span>';
       const actionBtn = isChamp
         ? '<span class="muted">Active Serving</span>'
-        : `<button class="btn btn-secondary btn-sm" onclick="promoteVersion('${m.version}')">Promote / Rollback</button>`;
+        : `<button class="btn btn-secondary btn-sm" onclick="promoteVersion('${ver}')">Promote / Rollback</button>`;
       return `
         <tr>
-          <td class="mono"><strong>${m.version}</strong></td>
+          <td class="mono"><strong>${ver}</strong></td>
           <td>${stageBadge}</td>
-          <td>${m.algorithm}</td>
-          <td>${m.regime}</td>
-          <td class="mono">${m.dataset_hash}</td>
-          <td class="mono">${m.metrics.f1.toFixed(4)}</td>
-          <td class="mono">${m.metrics.roc_auc.toFixed(4)}</td>
-          <td class="mono">${m.metrics.avg_latency_ms.toFixed(3)} ms</td>
+          <td>${escapeHtml(m.algorithm)}</td>
+          <td>${escapeHtml(m.regime)}</td>
+          <td class="mono">${escapeHtml(m.dataset_hash)}</td>
+          <td class="mono">${Number(m.metrics.f1).toFixed(4)}</td>
+          <td class="mono">${Number(m.metrics.roc_auc).toFixed(4)}</td>
+          <td class="mono">${Number(m.metrics.avg_latency_ms).toFixed(3)} ms</td>
           <td>${actionBtn}</td>
         </tr>
       `;
@@ -334,6 +356,17 @@ window.promoteVersion = async function (version) {
   }
 };
 
+function currentFormPayload() {
+  return {
+    amount: Number(document.getElementById("inp-amount").value),
+    hour: Number(document.getElementById("inp-hour").value),
+    distance_km: Number(document.getElementById("inp-distance").value),
+    txn_velocity_1h: Number(document.getElementById("inp-velocity").value),
+    device_trust_score: Number(document.getElementById("inp-device").value),
+    merchant_risk_score: Number(document.getElementById("inp-merchant").value),
+  };
+}
+
 function setupEvents() {
   // Tabs
   document.querySelectorAll(".tab").forEach((tab) => {
@@ -350,99 +383,122 @@ function setupEvents() {
     document.getElementById(inputId).addEventListener("input", syncSliders);
   });
   document.querySelectorAll("[data-preset]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       applyPreset(btn.dataset.preset);
       document.getElementById("predict-form").requestSubmit();
     });
   });
 
   // Predict form
-  document.getElementById("predict-form").addEventListener("submit", async (e) => {
+  const predictForm = document.getElementById("predict-form");
+  const submitBtn = predictForm.querySelector('button[type="submit"]');
+  predictForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const payload = {
-      amount: Number(document.getElementById("inp-amount").value),
-      hour: Number(document.getElementById("inp-hour").value),
-      distance_km: Number(document.getElementById("inp-distance").value),
-      txn_velocity_1h: Number(document.getElementById("inp-velocity").value),
-      device_trust_score: Number(document.getElementById("inp-device").value),
-      merchant_risk_score: Number(document.getElementById("inp-merchant").value),
-    };
-    try {
+    await withButtonBusy(submitBtn, async () => {
       const result = await api("/api/v1/predict", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(currentFormPayload()),
       });
       renderPrediction(result);
       await refreshAll();
-    } catch (err) {
-      showToast(`Prediction error: ${err.message}`, "error");
-    }
+    });
   });
 
   // Header controls
-  document.getElementById("btn-sim-normal").addEventListener("click", async () => {
-    const res = await api("/api/v1/simulate", {
-      method: "POST",
-      body: JSON.stringify({ regime: "baseline", count: 25 }),
-    });
-    showToast(`Injected ${res.injected} baseline transactions (PSI ${res.drift.overall_psi.toFixed(3)})`, "success");
-    await refreshAll();
-  });
-
-  document.getElementById("btn-sim-drift").addEventListener("click", async () => {
-    const res = await api("/api/v1/simulate", {
-      method: "POST",
-      body: JSON.stringify({ regime: "drifted", count: 40 }),
-    });
-    if (res.auto_heal_run && res.auto_heal_run.promoted) {
+  const btnNormal = document.getElementById("btn-sim-normal");
+  btnNormal.addEventListener("click", () =>
+    withButtonBusy(btnNormal, async () => {
+      const res = await api("/api/v1/simulate", {
+        method: "POST",
+        body: JSON.stringify({ regime: "baseline", count: 25 }),
+      });
       showToast(
-        `Drift detected (PSI ${res.drift.overall_psi.toFixed(3)}) — Auto-Heal promoted ${res.auto_heal_run.new_version}!`,
+        `Injected ${res.injected} baseline transactions (PSI ${res.drift.overall_psi.toFixed(3)})`,
         "success"
       );
-    } else {
-      showToast(
-        `Injected ${res.injected} drifted transactions • Status: ${res.drift.status} (PSI ${res.drift.overall_psi.toFixed(3)})`,
-        "warn"
-      );
-    }
-    await refreshAll();
-  });
+      await refreshAll();
+    })
+  );
 
-  document.getElementById("btn-retrain").addEventListener("click", async () => {
-    showToast("Running 5-stage Continuous Training pipeline...", "warn");
-    const run = await api("/api/v1/pipeline/retrain", {
-      method: "POST",
-      body: JSON.stringify({ regime: "drifted", trigger: "manual" }),
-    });
-    if (run.promoted) {
-      showToast(`Pipeline promoted ${run.new_version} (${run.gate_reason})`, "success");
-    } else {
-      showToast(`Pipeline completed: ${run.gate_reason}`, "warn");
-    }
-    await refreshAll();
-  });
+  const btnDrift = document.getElementById("btn-sim-drift");
+  btnDrift.addEventListener("click", () =>
+    withButtonBusy(btnDrift, async () => {
+      const res = await api("/api/v1/simulate", {
+        method: "POST",
+        body: JSON.stringify({ regime: "drifted", count: 40 }),
+      });
+      if (res.auto_heal_run && res.auto_heal_run.promoted) {
+        const postPsi = res.post_heal_drift
+          ? ` • Post-heal PSI ${res.post_heal_drift.overall_psi.toFixed(3)}`
+          : "";
+        showToast(
+          `Drift detected (PSI ${res.drift.overall_psi.toFixed(3)}) — Auto-Heal promoted ${res.auto_heal_run.new_version}${postPsi}!`,
+          "success"
+        );
+      } else {
+        showToast(
+          `Injected ${res.injected} drifted transactions • Status: ${res.drift.status} (PSI ${res.drift.overall_psi.toFixed(3)})`,
+          "warn"
+        );
+      }
+      await refreshAll();
+    })
+  );
+
+  const btnRetrain = document.getElementById("btn-retrain");
+  btnRetrain.addEventListener("click", () =>
+    withButtonBusy(btnRetrain, async () => {
+      showToast("Running 5-stage Continuous Training pipeline...", "warn");
+      const run = await api("/api/v1/pipeline/retrain", {
+        method: "POST",
+        body: JSON.stringify({ regime: "drifted", trigger: "manual" }),
+      });
+      if (run.promoted) {
+        showToast(`Pipeline promoted ${run.new_version} (${run.gate_reason})`, "success");
+      } else {
+        showToast(`Pipeline completed: ${run.gate_reason}`, "warn");
+      }
+      await refreshAll();
+    })
+  );
 
   document.getElementById("toggle-auto-heal").addEventListener("change", async (e) => {
-    const res = await api("/api/v1/auto-heal", {
-      method: "POST",
-      body: JSON.stringify({ enabled: e.target.checked }),
-    });
-    showToast(
-      `Self-healing Auto-Retrain ${res.auto_heal_enabled ? "ENABLED" : "DISABLED"}`,
-      res.auto_heal_enabled ? "success" : "warn"
-    );
+    try {
+      const res = await api("/api/v1/auto-heal", {
+        method: "POST",
+        body: JSON.stringify({ enabled: e.target.checked }),
+      });
+      showToast(
+        `Self-healing Auto-Retrain ${res.auto_heal_enabled ? "ENABLED" : "DISABLED"}`,
+        res.auto_heal_enabled ? "success" : "warn"
+      );
+    } catch (err) {
+      e.target.checked = !e.target.checked;
+      showToast(`Failed to toggle Auto-Heal: ${err.message}`, "error");
+    }
   });
 
-  document.getElementById("btn-reset-demo").addEventListener("click", async () => {
-    const res = await api("/api/v1/traffic/reset", { method: "POST" });
-    showToast(`Cleared ${res.cleared} live traffic events`, "success");
-    await refreshAll();
-  });
+  const btnReset = document.getElementById("btn-reset-demo");
+  btnReset.addEventListener("click", () =>
+    withButtonBusy(btnReset, async () => {
+      const res = await api("/api/v1/traffic/reset", { method: "POST" });
+      showToast(`Cleared ${res.cleared} live traffic events`, "success");
+      await refreshAll();
+    })
+  );
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   syncSliders();
   setupEvents();
   await refreshAll();
-  document.getElementById("predict-form").requestSubmit();
+  try {
+    const preview = await api("/api/v1/predict?record_telemetry=false", {
+      method: "POST",
+      body: JSON.stringify(currentFormPayload()),
+    });
+    renderPrediction(preview);
+  } catch (err) {
+    showToast(`Initial preview unavailable: ${err.message}`, "warn");
+  }
 });

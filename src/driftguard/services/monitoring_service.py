@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from driftguard.config import Settings
@@ -67,21 +68,26 @@ class MonitoringService:
         drift_report = self.evaluate_drift()
 
         auto_heal_run: PipelineRunReport | None = None
+        post_heal_drift: DriftReport | None = None
         if (
             self._auto_heal_enabled
             and drift_report.status == DriftStatus.DRIFT_DETECTED
         ):
+            dynamic_seed = int(time.time() * 1000) % 100000
             auto_heal_run = self._pipeline_service.run_pipeline(
                 regime="drifted",
                 trigger="auto_heal",
-                seed=101,
+                seed=dynamic_seed,
             )
+            if auto_heal_run.promoted:
+                post_heal_drift = self.evaluate_drift()
 
         return {
             "injected": len(predictions),
             "regime": regime,
             "drift": drift_report,
             "auto_heal_run": auto_heal_run,
+            "post_heal_drift": post_heal_drift,
         }
 
     def reset_traffic(self) -> int:
